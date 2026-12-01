@@ -1,0 +1,86 @@
+# Builds winwm.exe and publishes a GitHub Release whenever <Version> in
+# src/WinWM.App/WinWM.App.csproj changes to a version that has no release yet.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/WinWM.App/WinWM.App.csproj
+  workflow_dispatch: # manual run: releases the current version if it is not released yet
+
+permissions:
+  contents: write # create tags and releases
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest # the WPF app builds on Linux via EnableWindowsTargeting
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/WinWM.App/WinWM.App.csproj)
+          if [[ -z "$version" ]]; then
+            echo "::error::<Version> not found in WinWM.App.csproj"; exit 1
+          fi
+          # The manifest carries the same version as a 4-part number; keep them in sync.
+          if ! grep -q "version=\"$version.0\" name=\"winwm.app\"" src/WinWM.App/app.manifest; then
+            echo "::error::app.manifest assemblyIdentity version is not $version.0"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.check.outputs.skip == 'false'
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test and build
+        if: steps.check.outputs.skip == 'false'
+        run: ./build.sh
+
+      - name: Package
+        if: steps.check.outputs.skip == 'false'
+        id: package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="winwm-$VERSION-win-x64.exe"
+          cp dist/winwm.exe "dist/$asset"
+          (cd dist && sha256sum "$asset" > "$asset.sha256")
+          echo "asset=dist/$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ASSET: ${{ steps.package.outputs.asset }}
+        run: |
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "winwm $VERSION" \
+            --generate-notes

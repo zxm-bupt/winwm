@@ -49,6 +49,12 @@ exe 中内置了 `VirtualDesktopAccessor.dll`（2024-12-16 版，支持 23H2/24H
 ./build.sh          # 下载并校验 VirtualDesktopAccessor.dll，运行 Core 测试，发布 dist/winwm.exe（在 Linux 上也能构建）
 ```
 
+## 发布
+
+推送到 `main` 后，如果 `src/WinWM.App/WinWM.App.csproj` 里的 `<Version>` 变成了一个还没有 Release 的版本号，GitHub Actions（`.github/workflows/release.yml`）会自动运行测试、构建，并创建 `v<版本号>` 标签和 Release，附带 `winwm-<版本号>-win-x64.exe` 及其 SHA-256 校验文件。
+
+发布新版本：同时修改 `WinWM.App.csproj` 的 `<Version>` 和 `app.manifest` 的 `assemblyIdentity version`（多一位 `.0`），提交并推送即可。两处不一致时，workflow 会报错并停止。也可以在 GitHub 的 Actions 页面手动运行。
+
 ## 结构
 
 ```
