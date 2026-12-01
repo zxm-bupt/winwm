@@ -4,6 +4,7 @@ using System.Windows.Media.Imaging;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using WinWM.App.Platform;
+using WinWM.Core;
 
 namespace WinWM.App;
 
@@ -14,6 +15,8 @@ public partial class App : Application
     private TaskbarIcon? _tray;
     private MenuItem? _pauseItem;
     private SettingsWindow? _settingsWindow;
+    private TaskbarIndicator? _indicator;
+    private DesktopSnapshot? _lastSnapshot;
 
     internal Settings CurrentSettings { get; private set; } = new();
     internal Engine? Engine => _engine;
@@ -53,6 +56,11 @@ public partial class App : Application
         CreateTray();
         _engine = new Engine(() => CurrentSettings.ExcludedSet());
         _engine.PausedChanged += paused => Dispatcher.BeginInvoke(() => UpdatePauseItem(paused));
+        _engine.SnapshotChanged += snapshot => Dispatcher.BeginInvoke(() =>
+        {
+            _lastSnapshot = snapshot;
+            _indicator?.Update(snapshot);
+        });
         _engine.Error += msg => Dispatcher.BeginInvoke(() =>
             Notify("平铺已暂停", $"发生错误：{msg}\n从托盘菜单选择“继续平铺”可重新平铺。", NotificationIcon.Error));
         try
@@ -67,6 +75,7 @@ public partial class App : Application
             return;
         }
 
+        ApplyIndicatorSetting();
         List<string> problems = SystemChecks.Problems();
         foreach (string p in problems)
             Log.Warn(p);
@@ -158,10 +167,29 @@ public partial class App : Application
         _settingsWindow.Activate();
     }
 
+    private void ApplyIndicatorSetting()
+    {
+        if (CurrentSettings.ShowTaskbarIndicator && _engine is not null)
+        {
+            if (_indicator is not null)
+                return;
+            _indicator = new TaskbarIndicator(_engine);
+            _indicator.Show();
+            if (_lastSnapshot is not null)
+                _indicator.Update(_lastSnapshot);
+        }
+        else
+        {
+            _indicator?.Close();
+            _indicator = null;
+        }
+    }
+
     internal void ApplySettings(Settings settings)
     {
         CurrentSettings = settings;
         Log.DebugEnabled = settings.VerboseLog;
+        ApplyIndicatorSetting();
         settings.Save();
         _engine?.Retile();
     }
@@ -180,6 +208,7 @@ public partial class App : Application
 
     private void ExitApp()
     {
+        _indicator?.Close();
         _engine?.Dispose();
         _tray?.Dispose();
         Log.Info("exit");

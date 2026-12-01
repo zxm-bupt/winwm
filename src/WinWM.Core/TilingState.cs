@@ -53,6 +53,16 @@ public sealed class TilingState(IDesktopBackend backend)
     public bool IsManaged(nint hwnd) => _owner.ContainsKey(hwnd);
     public int DesktopOf(nint hwnd) => _owner.TryGetValue(hwnd, out int d) ? d : -1;
 
+    /// <summary>Window count per desktop for the taskbar indicator (sized to the real desktop count).</summary>
+    public DesktopSnapshot Snapshot(int desktopCount, int current, bool paused)
+    {
+        int n = Math.Max(desktopCount, 1);
+        var counts = new int[n];
+        for (int i = 0; i < n && i < _desktops.Count; i++)
+            counts[i] = _desktops[i].Windows.Count;
+        return new DesktopSnapshot(counts, Math.Clamp(current, 0, n - 1), paused);
+    }
+
     /// <summary>Starts tiling a new window. Returns false if it could not be placed.</summary>
     public bool Add(nint hwnd)
     {

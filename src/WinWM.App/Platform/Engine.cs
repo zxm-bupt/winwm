@@ -56,6 +56,11 @@ internal sealed class Engine : IDisposable
 
     public bool Paused { get; private set; }
 
+    private DesktopSnapshot? _lastSnapshot;
+
+    /// <summary>Window counts per desktop changed. Raised on the engine thread.</summary>
+    public event Action<DesktopSnapshot>? SnapshotChanged;
+
     /// <summary>Raised on the engine thread; handlers must marshal to the UI thread.</summary>
     public event Action<string>? Error;
     public event Action<bool>? PausedChanged;
@@ -95,6 +100,48 @@ internal sealed class Engine : IDisposable
     });
 
     public void Retile() => Post(Rebuild);
+
+    /// <summary>Switches to a virtual desktop (indicator click); pending layouts there are applied.</summary>
+    public void SwitchDesktop(int index) => Post(() =>
+    {
+        if (_vda is null || _backend is null || index < 0 || index >= _vda.Count || index == _vda.Current)
+            return;
+        if (Paused)
+        {
+            _vda.GoTo(index);
+            return;
+        }
+        _backend.SwitchTo(index);
+        SyncDesktops();
+    });
+
+    public void PinWindow(nint hwnd) => Post(() =>
+    {
+        bool pinned = _vda?.Pin(hwnd) ?? false;
+        Log.Info($"indicator {SnapDriver.Hex(hwnd)} pinned to all desktops: {pinned}");
+    });
+
+    /// <summary>Raises <see cref="SnapshotChanged"/> if desktops or window counts changed.</summary>
+    private void PublishSnapshot()
+    {
+        try
+        {
+            if (_state is null || _vda is null)
+                return;
+            int count = _vda.Count, cur = _vda.Current;
+            if (count < 1 || cur < 0)
+                return;
+            DesktopSnapshot snap = _state.Snapshot(count, cur, Paused);
+            if (snap.Equals(_lastSnapshot))
+                return;
+            _lastSnapshot = snap;
+            SnapshotChanged?.Invoke(snap);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("publishing desktop snapshot failed", ex);
+        }
+    }
 
     /// <summary>Logs everything winwm knows about the foreground window; <paramref name="done"/> gets a summary.</summary>
     public void DiagnoseForeground(Action<string> done) => Post(() =>
@@ -321,9 +368,12 @@ internal sealed class Engine : IDisposable
             Native.KillTimer(_msgWnd, TimerPlacement);
             RunBusy(ProcessPlacements);
         }
-        else if (id == TimerPoll && !Paused)
+        else if (id == TimerPoll)
         {
-            RunBusy(PollDesktops);
+            if (Paused)
+                PublishSnapshot(); // keep the indicator's current desktop right while paused
+            else
+                RunBusy(PollDesktops);
         }
     }
 
@@ -544,6 +594,7 @@ internal sealed class Engine : IDisposable
             _own.End(Native.GetTickCount(), acted: _backend?.Acted ?? true);
             if (outermost)
             {
+                PublishSnapshot();
                 if (_runPending && _msgWnd != 0)
                 {
                     _runPending = false;

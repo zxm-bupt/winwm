@@ -336,6 +336,26 @@ public class TilingStateTests
     }
 
     [Fact]
+    public void SnapshotCountsWindowsPerDesktop()
+    {
+        Open(1, 2, 3, 4, 5);
+        DesktopSnapshot snap = _state.Snapshot(_os.Count, _os.Current, paused: false);
+        Assert.Equal([4, 1], snap.WindowCounts);
+        Assert.Equal(1, snap.Current);
+        Assert.Equal(snap, _state.Snapshot(_os.Count, _os.Current, paused: false)); // value equality
+        Assert.NotEqual(snap, _state.Snapshot(_os.Count, 0, paused: false));
+    }
+
+    [Fact]
+    public void SnapshotIncludesEmptyUserCreatedDesktop()
+    {
+        Open(1);
+        DesktopSnapshot snap = _state.Snapshot(desktopCount: 2, current: 1, paused: true);
+        Assert.Equal([1, 0], snap.WindowCounts);
+        Assert.True(snap.Paused);
+    }
+
+    [Fact]
     public void FocusWithTwoOrFourWindowsDoesNotRelayout()
     {
         Open(1, 2);

@@ -20,6 +20,7 @@ internal sealed unsafe class VirtualDesktops
     private readonly delegate* unmanaged<nint, int> _windowDesktop;
     private readonly delegate* unmanaged<nint, int, int> _moveWindow;
     private readonly delegate* unmanaged<nint, int> _isPinned;
+    private readonly delegate* unmanaged<nint, int> _pin;
     private readonly delegate* unmanaged<int> _create;
     private readonly delegate* unmanaged<int, int, int> _remove;
 
@@ -35,6 +36,7 @@ internal sealed unsafe class VirtualDesktops
         _windowDesktop = (delegate* unmanaged<nint, int>)Export(lib, "GetWindowDesktopNumber");
         _moveWindow = (delegate* unmanaged<nint, int, int>)Export(lib, "MoveWindowToDesktopNumber");
         _isPinned = (delegate* unmanaged<nint, int>)Export(lib, "IsPinnedWindow");
+        _pin = NativeLibrary.TryGetExport(lib, "PinWindow", out nint pin) ? (delegate* unmanaged<nint, int>)pin : null;
         _create = (delegate* unmanaged<int>)Export(lib, "CreateDesktop");
         _remove = (delegate* unmanaged<int, int, int>)Export(lib, "RemoveDesktop");
 
@@ -48,6 +50,15 @@ internal sealed unsafe class VirtualDesktops
     public int Count => _getCount();
     public int WindowDesktop(nint hwnd) => _windowDesktop(hwnd);
     public bool IsPinned(nint hwnd) => _isPinned(hwnd) == 1;
+
+    /// <summary>Shows the window on all desktops. False if the shell does not track it (e.g. tool windows).</summary>
+    public bool Pin(nint hwnd)
+    {
+        if (_pin == null)
+            return false;
+        _pin(hwnd);
+        return IsPinned(hwnd);
+    }
 
     public bool GoTo(int n) => _goTo(n) >= 0;
 

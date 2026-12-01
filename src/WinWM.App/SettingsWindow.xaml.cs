@@ -21,6 +21,7 @@ public partial class SettingsWindow : Window
         ExcludedBox.Text = string.Join(Environment.NewLine, app.CurrentSettings.ExcludedProcesses);
         AutostartBox.IsChecked = Autostart.IsEnabled();
         VerboseBox.IsChecked = app.CurrentSettings.VerboseLog;
+        IndicatorBox.IsChecked = app.CurrentSettings.ShowTaskbarIndicator;
         RefreshStatus();
     }
 
@@ -54,6 +55,7 @@ public partial class SettingsWindow : Window
                 .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(Settings.NormalizeExe).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             VerboseLog = VerboseBox.IsChecked == true,
+            ShowTaskbarIndicator = IndicatorBox.IsChecked == true,
         };
         try
         {

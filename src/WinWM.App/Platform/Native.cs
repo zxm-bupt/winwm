@@ -33,6 +33,7 @@ internal static partial class Native
     public const uint WM_TIMER = 0x0113;
     public const uint WM_APP = 0x8000;
     public static readonly nint HWND_MESSAGE = -3;
+    public static readonly nint HWND_TOPMOST = -1;
 
     public delegate nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam);
 
@@ -147,6 +148,23 @@ internal static partial class Native
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern nint GetWindowLongPtr(nint hwnd, int index);
 
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint FindWindow(string? className, string? windowName);
+
+    public const int SM_CXSCREEN = 0, SM_CYSCREEN = 1;
+
+    /// <summary>QUNS_BUSY / QUNS_RUNNING_D3D_FULL_SCREEN / QUNS_PRESENTATION_MODE.</summary>
+    public const int QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4;
+
+    [DllImport("shell32.dll")]
+    public static extern int SHQueryUserNotificationState(out int state);
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowTextLength(nint hwnd);
 
@@ -175,6 +193,8 @@ internal static partial class Native
     public const int SW_MAXIMIZE = 3;
     public const int SW_SHOWNOACTIVATE = 4;
     public const int SW_RESTORE = 9;
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_FRAMECHANGED = 0x0020;

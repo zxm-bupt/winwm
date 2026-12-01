@@ -69,6 +69,7 @@ internal sealed record Settings
 {
     public List<string> ExcludedProcesses { get; init; } = [];
     public bool VerboseLog { get; init; }
+    public bool ShowTaskbarIndicator { get; init; } = true;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
