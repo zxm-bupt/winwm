@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+dist/
+*.exe
+*.dll
+*.pdb
+
+# Third-party binary, downloaded and checksum-verified by build.sh
+src/WinWM.App/Native/
+
+# Logs and test results
+*.log
+TestResults/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Local Claude Code session data
+.claude/
