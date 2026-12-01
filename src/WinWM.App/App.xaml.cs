@@ -167,22 +167,43 @@ public partial class App : Application
         _settingsWindow.Activate();
     }
 
+    private bool _exiting;
+
     private void ApplyIndicatorSetting()
     {
-        if (CurrentSettings.ShowTaskbarIndicator && _engine is not null)
+        if (CurrentSettings.ShowTaskbarIndicator && _engine is not null && !_exiting)
         {
             if (_indicator is not null)
                 return;
-            _indicator = new TaskbarIndicator(_engine);
-            _indicator.Show();
+            var indicator = new TaskbarIndicator(_engine);
+            indicator.Closed += (_, _) => OnIndicatorClosed(indicator);
+            _indicator = indicator;
+            indicator.Show();
             if (_lastSnapshot is not null)
-                _indicator.Update(_lastSnapshot);
+                indicator.Update(_lastSnapshot);
         }
         else
         {
-            _indicator?.Close();
+            TaskbarIndicator? old = _indicator;
             _indicator = null;
+            old?.Close();
         }
+    }
+
+    /// <summary>Recreates the indicator if it was closed unexpectedly.</summary>
+    private void OnIndicatorClosed(TaskbarIndicator indicator)
+    {
+        if (_indicator != indicator)
+            return; // closed on purpose
+        _indicator = null;
+        Log.Info("indicator was closed unexpectedly; recreating in 3 s");
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            ApplyIndicatorSetting();
+        };
+        timer.Start();
     }
 
     internal void ApplySettings(Settings settings)
@@ -208,7 +229,10 @@ public partial class App : Application
 
     private void ExitApp()
     {
-        _indicator?.Close();
+        _exiting = true;
+        TaskbarIndicator? indicator = _indicator;
+        _indicator = null;
+        indicator?.Close();
         _engine?.Dispose();
         _tray?.Dispose();
         Log.Info("exit");

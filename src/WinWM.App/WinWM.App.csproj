@@ -11,7 +11,7 @@
     <RootNamespace>WinWM.App</RootNamespace>
     <ApplicationIcon>Assets\winwm.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3.1</Version>
+    <Version>0.3.5</Version>
     <!-- Allows building on Linux/macOS; the result only runs on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- WPF0001: Fluent ThemeMode is marked experimental. -->

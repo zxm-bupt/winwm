@@ -162,6 +162,28 @@ internal static partial class Native
     [DllImport("shell32.dll")]
     public static extern int SHQueryUserNotificationState(out int state);
 
+    public const uint ABM_GETSTATE = 0x4, ABM_GETTASKBARPOS = 0x5;
+    public const int ABS_AUTOHIDE = 0x1;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public static readonly nint HWND_NOTOPMOST = -2;
+
+    [DllImport("user32.dll")]
+    public static extern nint WindowFromPoint(POINT pt);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct APPBARDATA
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RECT rc;
+        public nint lParam;
+    }
+
+    [DllImport("shell32.dll")]
+    public static extern nuint SHAppBarMessage(uint msg, ref APPBARDATA data);
+
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int index);
 
