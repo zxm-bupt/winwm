@@ -167,6 +167,77 @@ internal static partial class Native
     public const uint SWP_SHOWWINDOW = 0x0040;
     public static readonly nint HWND_NOTOPMOST = -2;
 
+    // ---- Embedded taskbar indicator (layered child window) ------------------------------------
+    public const long WS_CHILD = 0x40000000L, WS_VISIBLE = 0x10000000L, WS_CLIPSIBLINGS = 0x04000000L;
+    public const long WS_EX_LAYERED = 0x00080000L;
+    public const uint WM_QUIT = 0x0012, WM_SETCURSOR = 0x0020, WM_MOUSEACTIVATE = 0x0021, WM_LBUTTONUP = 0x0202;
+    public const int MA_NOACTIVATE = 3, IDC_HAND = 32649;
+    public const uint ULW_ALPHA = 0x2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx, cy;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BLENDFUNCTION
+    {
+        public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth, biHeight;
+        public ushort biPlanes, biBitCount;
+        public uint biCompression, biSizeImage;
+        public int biXPelsPerMeter, biYPelsPerMeter;
+        public uint biClrUsed, biClrImportant;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UpdateLayeredWindow(nint hwnd, nint hdcDst, nint pptDst, ref SIZE size, nint hdcSrc,
+        ref POINT pptSrc, uint crKey, ref BLENDFUNCTION blend, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern bool PostThreadMessage(uint threadId, uint msg, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(nint hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetClientRect(nint hwnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetDC(nint hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(nint hwnd, nint hdc);
+
+    [DllImport("user32.dll")]
+    public static extern nint LoadCursor(nint instance, nint cursorId);
+
+    [DllImport("user32.dll")]
+    public static extern nint SetCursor(nint cursor);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateDIBSection(nint hdc, ref BITMAPINFOHEADER bmi, uint usage, out nint bits,
+        nint section, uint offset);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint SelectObject(nint hdc, nint obj);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint obj);
+
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(POINT pt);
 

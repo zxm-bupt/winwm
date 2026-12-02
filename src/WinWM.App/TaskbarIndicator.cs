@@ -255,11 +255,11 @@ internal sealed class TaskbarIndicator : Window
         "ShellHost.exe", "TextInputHost.exe", "LockApp.exe",
     };
 
-    private static bool TaskbarIsLight() =>
+    internal static bool TaskbarIsLight() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "SystemUsesLightTheme", 0) is int v && v != 0;
 
-    private static Color AccentColor()
+    internal static Color AccentColor()
     {
         if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", null) is int abgr)
         {

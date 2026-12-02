@@ -16,6 +16,8 @@ public partial class App : Application
     private MenuItem? _pauseItem;
     private SettingsWindow? _settingsWindow;
     private TaskbarIndicator? _indicator;
+    private EmbeddedIndicator? _embedded;
+    private bool _embedFailed; // this session: embedding did not work, use the overlay
     private DesktopSnapshot? _lastSnapshot;
 
     internal Settings CurrentSettings { get; private set; } = new();
@@ -60,6 +62,7 @@ public partial class App : Application
         {
             _lastSnapshot = snapshot;
             _indicator?.Update(snapshot);
+            _embedded?.Update(snapshot);
         });
         _engine.Error += msg => Dispatcher.BeginInvoke(() =>
             Notify("平铺已暂停", $"发生错误：{msg}\n从托盘菜单选择“继续平铺”可重新平铺。", NotificationIcon.Error));
@@ -171,11 +174,24 @@ public partial class App : Application
 
     private void ApplyIndicatorSetting()
     {
-        if (CurrentSettings.ShowTaskbarIndicator && _engine is not null && !_exiting)
+        bool show = CurrentSettings.ShowTaskbarIndicator && _engine is not null && !_exiting;
+        bool embed = show && CurrentSettings.EmbedIndicator && !_embedFailed;
+        if (embed)
+        {
+            CloseOverlay();
+            if (_embedded is not null)
+                return;
+            _embedded = new EmbeddedIndicator(_engine!, reason => Dispatcher.BeginInvoke(() => OnEmbedFailed(reason)));
+            if (_lastSnapshot is not null)
+                _embedded.Update(_lastSnapshot);
+            return;
+        }
+        StopEmbedded();
+        if (show)
         {
             if (_indicator is not null)
                 return;
-            var indicator = new TaskbarIndicator(_engine);
+            var indicator = new TaskbarIndicator(_engine!);
             indicator.Closed += (_, _) => OnIndicatorClosed(indicator);
             _indicator = indicator;
             indicator.Show();
@@ -184,10 +200,33 @@ public partial class App : Application
         }
         else
         {
-            TaskbarIndicator? old = _indicator;
-            _indicator = null;
-            old?.Close();
+            CloseOverlay();
         }
+    }
+
+    private void CloseOverlay()
+    {
+        TaskbarIndicator? old = _indicator;
+        _indicator = null;
+        old?.Close();
+    }
+
+    private void StopEmbedded()
+    {
+        EmbeddedIndicator? old = _embedded;
+        _embedded = null;
+        old?.Dispose();
+    }
+
+    /// <summary>Embedding did not render: use the overlay for the rest of this session.</summary>
+    private void OnEmbedFailed(string reason)
+    {
+        if (_embedded is null)
+            return;
+        _embedFailed = true;
+        StopEmbedded();
+        ApplyIndicatorSetting();
+        Notify("任务栏指示器", $"无法嵌入任务栏，已改用悬浮显示。\n{reason}", NotificationIcon.Warning);
     }
 
     /// <summary>Recreates the indicator if it was closed unexpectedly.</summary>
@@ -230,9 +269,8 @@ public partial class App : Application
     private void ExitApp()
     {
         _exiting = true;
-        TaskbarIndicator? indicator = _indicator;
-        _indicator = null;
-        indicator?.Close();
+        CloseOverlay();
+        StopEmbedded();
         _engine?.Dispose();
         _tray?.Dispose();
         Log.Info("exit");

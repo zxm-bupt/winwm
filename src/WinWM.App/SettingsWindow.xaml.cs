@@ -22,6 +22,7 @@ public partial class SettingsWindow : Window
         AutostartBox.IsChecked = Autostart.IsEnabled();
         VerboseBox.IsChecked = app.CurrentSettings.VerboseLog;
         IndicatorBox.IsChecked = app.CurrentSettings.ShowTaskbarIndicator;
+        EmbedBox.IsChecked = app.CurrentSettings.EmbedIndicator;
         RefreshStatus();
     }
 
@@ -56,6 +57,7 @@ public partial class SettingsWindow : Window
                 .Select(Settings.NormalizeExe).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             VerboseLog = VerboseBox.IsChecked == true,
             ShowTaskbarIndicator = IndicatorBox.IsChecked == true,
+            EmbedIndicator = EmbedBox.IsChecked == true,
         };
         try
         {

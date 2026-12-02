@@ -32,6 +32,7 @@
                 <TextBlock Text="常规" FontSize="16" FontWeight="SemiBold" Margin="0,24,0,8" />
                 <CheckBox x:Name="AutostartBox" Content="开机时启动 winwm" />
                 <CheckBox x:Name="IndicatorBox" Content="在任务栏左侧显示桌面指示器" Margin="0,8,0,0" />
+                <CheckBox x:Name="EmbedBox" Content="嵌入任务栏（不会被开始菜单 / 快速设置遮挡；显示异常时请关闭）" Margin="24,8,0,0" />
                 <CheckBox x:Name="VerboseBox" Content="详细日志（排查问题时开启）" Margin="0,8,0,0" />
 
                 <TextBlock Text="诊断" FontSize="16" FontWeight="SemiBold" Margin="0,24,0,8" />
