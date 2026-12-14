@@ -197,13 +197,14 @@ public class TilingStateTests
     }
 
     [Fact]
-    public void ThreeToTwoHalfClosedSlidesBottomAcrossThenGrowsBoth()
+    public void ThreeToTwoHalfClosedSlidesTopAcrossThenGrowsBoth()
     {
         Open(1, 2, 3);                     // 3 left half, 2 TR, 1 BR
         _os.StepsApplied.Clear();
         _state.Remove(3);
-        Assert.Equal([(1, Slot.BottomLeft), (2, Slot.RightHalf), (1, Slot.LeftHalf)], Steps());
-        Assert.Equal([1, 2], Desk(0));
+        // Top quarter → across, bottom quarter → its half, top quarter → the other half.
+        Assert.Equal([(2, Slot.TopLeft), (1, Slot.RightHalf), (2, Slot.LeftHalf)], Steps());
+        Assert.Equal([2, 1], Desk(0));
     }
 
     [Fact]
@@ -213,8 +214,8 @@ public class TilingStateTests
         _state.Remove(2);                  // 1 right half, 3 BL, 4 TL
         _os.StepsApplied.Clear();
         _state.Remove(1);
-        Assert.Equal([(3, Slot.BottomRight), (4, Slot.LeftHalf), (3, Slot.RightHalf)], Steps());
-        Assert.Equal([4, 3], Desk(0));
+        Assert.Equal([(4, Slot.TopRight), (3, Slot.LeftHalf), (4, Slot.RightHalf)], Steps());
+        Assert.Equal([3, 4], Desk(0));
     }
 
     [Fact]

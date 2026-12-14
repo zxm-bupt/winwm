@@ -64,8 +64,8 @@ public static class Choreography
     /// 3 → 2 windows after <paramref name="windows"/>[<paramref name="closedIndex"/>] closed.
     /// <list type="bullet">
     /// <item>A quarter closed: the other quarter grows into its column's half.</item>
-    /// <item>The half closed: the bottom quarter moves across into the empty column, the top
-    /// quarter grows into its column's half, then the bottom one grows into the other half.</item>
+    /// <item>The half closed: the top quarter moves across into the empty column, the bottom
+    /// quarter grows into its column's half, then the top one grows into the other half.</item>
     /// </list>
     /// </summary>
     /// <param name="windows">Windows in <see cref="Layout.SlotsFor"/>(3, <paramref name="mirrored"/>) order, before closing.</param>
@@ -85,12 +85,12 @@ public static class Choreography
         {
             Slot topSlot = at.Keys.Single(s => s is Slot.TopLeft or Slot.TopRight);
             Slot bottomSlot = at.Keys.Single(s => s is Slot.BottomLeft or Slot.BottomRight);
-            Slot bottomAcross = Layout.MirrorHorizontally(bottomSlot);
-            steps.Add((at[bottomSlot], bottomAcross));
-            steps.Add((at[topSlot], Layout.HalfOf(topSlot)!.Value));
-            steps.Add((at[bottomSlot], Layout.HalfOf(bottomAcross)!.Value));
-            final[Layout.HalfOf(topSlot)!.Value] = at[topSlot];
-            final[Layout.HalfOf(bottomAcross)!.Value] = at[bottomSlot];
+            Slot topAcross = Layout.MirrorHorizontally(topSlot);
+            steps.Add((at[topSlot], topAcross));                              // Win+Left/Right
+            steps.Add((at[bottomSlot], Layout.HalfOf(bottomSlot)!.Value));    // Win+Up
+            steps.Add((at[topSlot], Layout.HalfOf(topAcross)!.Value));        // Win+Down
+            final[Layout.HalfOf(bottomSlot)!.Value] = at[bottomSlot];
+            final[Layout.HalfOf(topAcross)!.Value] = at[topSlot];
         }
         else
         {

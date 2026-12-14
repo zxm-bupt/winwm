@@ -88,6 +88,43 @@ internal sealed class SnapDriver(TransitionTable table, Func<bool> snapEnabled)
     public int Cost(nint hwnd, Slot target, Rect work) =>
         Plan(Observe(hwnd, work), target)?.Count ?? SnapPlanner.FallbackCost;
 
+    /// <summary>Built-in defaults (measured on Win11), unaffected by what was learned at runtime.</summary>
+    private static readonly TransitionTable Defaults = new();
+
+    /// <summary>
+    /// One designed choreography step: press the single key the built-in table gives for this move,
+    /// ignoring learned transitions (Win+Arrow results depend on what else is on screen, so a learned
+    /// result from another situation can turn a 1-key step into a detour). Nothing is learned here.
+    /// Returns false if there is no single designed key or it did not land; the caller then falls
+    /// back to <see cref="MoveTo"/>.
+    /// </summary>
+    public bool TryDesignedKey(nint hwnd, Slot target, Rect work)
+    {
+        if (!CanSnapNatively || !Native.IsWindow(hwnd) || Native.IsIconic(hwnd) || IsHung(hwnd))
+            return false;
+        Observed o = Observe(hwnd, work);
+        if (Matches(o, target))
+            return true;
+        if (SnapPlanner.Plan(o.State, SnapStates.Of(target), Defaults) is not { Count: 1 } keys)
+            return false;
+        if (!SendWinArrow(hwnd, keys[0]))
+            return false;
+        Observed after = WaitTransition(hwnd, o, work);
+        bool ok = Matches(after, target);
+        if (ok)
+            Log.Debug($"step {Hex(hwnd)} {o} -> {target}: Win+{keys[0]} -> {after}");
+        else
+            Log.Info($"step {Hex(hwnd)} {o} -> {target}: Win+{keys[0]} gave {after}, replanning");
+        if (after.State == SnapState.Minimized)
+        {
+            // Win+Down can minimize depending on what else is on screen: undo before replanning.
+            // The queued MINIMIZESTART is ignored because the window is no longer iconic when processed.
+            Native.ShowWindow(hwnd, Native.SW_SHOWNOACTIVATE);
+            WaitSettled(hwnd);
+        }
+        return ok;
+    }
+
     public SnapOutcome MoveTo(nint hwnd, Slot target, Rect work)
     {
         if (!Native.IsWindow(hwnd) || Native.IsIconic(hwnd) || IsHung(hwnd))

@@ -142,7 +142,7 @@ internal sealed class WindowsBackend(VirtualDesktops vda, SnapDriver snap, Windo
         bool ok = true;
         foreach ((nint hwnd, Slot slot) in steps)
         {
-            if (snap.MoveTo(hwnd, slot, work) == SnapOutcome.Failed)
+            if (!snap.TryDesignedKey(hwnd, slot, work) && snap.MoveTo(hwnd, slot, work) == SnapOutcome.Failed)
             {
                 Log.Warn($"choreography step {SnapDriver.Hex(hwnd)} -> {slot} failed; relaying out");
                 ok = false;
