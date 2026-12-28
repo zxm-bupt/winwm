@@ -7,6 +7,8 @@ internal static partial class Native
 {
     // ---- WinEvents -------------------------------------------------------------------------
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_SYSTEM_SWITCHSTART = 0x0014;
+    public const uint EVENT_SYSTEM_SWITCHEND = 0x0015;
     public const uint EVENT_SYSTEM_MOVESIZESTART = 0x000A;
     public const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
     public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
@@ -241,6 +243,9 @@ internal static partial class Native
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(POINT pt);
 
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT pt);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct APPBARDATA
     {
@@ -309,6 +314,10 @@ internal static partial class Native
 
     public const uint SWP_ASYNCWINDOWPOS = 0x4000;
     public const uint WM_NULL = 0x0000;
+    public const uint WM_NCHITTEST = 0x0084;
+    // WM_NCHITTEST results: title-bar buttons are not a click on the window content.
+    public const int HTNOWHERE = 0, HTCLIENT = 1, HTCAPTION = 2, HTSYSMENU = 3, HTMINBUTTON = 8,
+        HTMAXBUTTON = 9, HTCLOSE = 20, HTHELP = 21;
     public const uint SMTO_ABORTIFHUNG = 0x0002;
 
     [DllImport("user32.dll")]

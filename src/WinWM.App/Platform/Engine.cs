@@ -28,11 +28,12 @@ internal sealed class Engine : IDisposable
         (Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE),
         (Native.EVENT_OBJECT_LOCATIONCHANGE, Native.EVENT_OBJECT_LOCATIONCHANGE),
         (Native.EVENT_OBJECT_UNCLOAKED, Native.EVENT_OBJECT_UNCLOAKED),
+        (Native.EVENT_SYSTEM_SWITCHSTART, Native.EVENT_SYSTEM_SWITCHEND), // Alt+Tab / Win+Tab switcher
     ];
 
     private readonly Func<IReadOnlySet<string>> _excluded;
     private readonly ConcurrentQueue<Action> _requests = new();
-    private readonly List<(uint Event, nint Hwnd)> _queue = [];
+    private readonly List<(uint Event, nint Hwnd, nint PreviousForeground)> _queue = [];
     private readonly HashSet<nint> _pendingPlacement = [];
     private readonly List<nint> _hooks = [];
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,6 +50,20 @@ internal sealed class Engine : IDisposable
     private TilingState? _state;
     private uint _firstPendingTick;
     private bool _inMoveSize;
+
+    // Alt+Tab: Windows fires SWITCHSTART when the switcher opens and SWITCHEND when it closes
+    // (the window is activated right then). A foreground change shortly after SWITCHEND is an
+    // Alt+Tab, which - unlike a close-induced activation - moves the window into the half slot.
+    private uint? _lastSwitchEndTick;
+    private const uint AltTabWindowMs = 600;
+    private nint _lastForeground; // every foreground change, including unmanaged windows (Task View, ...)
+
+    /// <summary>Shell switcher surfaces: the foreground right before a Win+Tab choice is Task View.</summary>
+    private static readonly HashSet<string> SwitcherClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "MultitaskingViewFrame",        // Task View (Win+Tab), Windows 10/11
+        "XamlExplorerHostIslandWindow", // Win11 shell XAML host used by the switcher
+    };
     private int _lastDesktop = -1, _lastCount = -1;
 
     private readonly OwnEventWindow _own = new(SuppressAfterMs);
@@ -382,9 +397,17 @@ internal sealed class Engine : IDisposable
     {
         try
         {
+            if (ev == Native.EVENT_SYSTEM_SWITCHEND)
+                _lastSwitchEndTick = Native.GetTickCount();
+            nint previous = 0;
+            if (ev == Native.EVENT_SYSTEM_FOREGROUND && hwnd != 0)
+            {
+                previous = _lastForeground;
+                _lastForeground = hwnd; // tracked for everything, so Task View -> window is visible
+            }
             if (hwnd == 0 || idObject != Native.OBJID_WINDOW || idChild != Native.CHILDID_SELF || _state is null)
                 return;
-            HandleWinEvent(ev, hwnd, time);
+            HandleWinEvent(ev, hwnd, time, previous);
         }
         catch (Exception ex)
         {
@@ -392,7 +415,7 @@ internal sealed class Engine : IDisposable
         }
     }
 
-    private void HandleWinEvent(uint ev, nint hwnd, uint time)
+    private void HandleWinEvent(uint ev, nint hwnd, uint time, nint previousForeground)
     {
         // Track drags even while paused so the flag can never get stuck.
         if (ev == Native.EVENT_SYSTEM_MOVESIZESTART)
@@ -430,7 +453,7 @@ internal sealed class Engine : IDisposable
                 break;
         }
 
-        _queue.Add((ev, hwnd));
+        _queue.Add((ev, hwnd, previousForeground));
         uint now = Native.GetTickCount();
         if (_firstPendingTick == 0)
             _firstPendingTick = now;
@@ -456,20 +479,55 @@ internal sealed class Engine : IDisposable
             return;
 
         SyncDesktops(); // pick up Win+Ctrl+D before placing new windows
-        foreach ((uint ev, nint hwnd) in batch)
+
+        // Closing a window makes Windows activate the next one, and that FOREGROUND event often
+        // arrives before the HIDE/DESTROY. Handled in order, it looked like a click on the remaining
+        // quarter and started a 3-window focus swap before the 3 -> 2 relayout. So removals run
+        // first, and focus changes caused by a close are dropped.
+        bool removed = false;
+        foreach ((uint ev, nint hwnd, _) in batch)
+        {
+            if (ev is Native.EVENT_OBJECT_DESTROY or Native.EVENT_OBJECT_HIDE or Native.EVENT_SYSTEM_MINIMIZESTART
+                && _state.IsManaged(hwnd) && IsGone(ev, hwnd))
+            {
+                Log.Info($"remove {Describe(hwnd)} (event 0x{ev:X})");
+                _state.Remove(hwnd);
+                removed = true;
+            }
+        }
+
+        foreach ((uint ev, nint hwnd, nint previousForeground) in batch)
         {
             switch (ev)
             {
                 case Native.EVENT_OBJECT_DESTROY or Native.EVENT_OBJECT_HIDE or Native.EVENT_SYSTEM_MINIMIZESTART:
-                    // Re-check now: a window we restored, or one that only flickered, is not gone.
-                    if (_state.IsManaged(hwnd) && IsGone(ev, hwnd))
-                    {
-                        Log.Info($"remove {Describe(hwnd)} (event 0x{ev:X})");
-                        _state.Remove(hwnd);
-                    }
-                    break;
+                    break; // handled above
                 case Native.EVENT_SYSTEM_FOREGROUND:
-                    if (Native.IsWindow(hwnd) && Native.GetForegroundWindow() == hwnd && _state.OnFocus(hwnd))
+                    if (removed)
+                    {
+                        Log.Debug($"focus {Describe(hwnd)} ignored: caused by a window closing");
+                        break;
+                    }
+                    if (ClosingOnDesktopOf(hwnd) is nint closing)
+                    {
+                        // Its HIDE/DESTROY has not arrived yet (e.g. Office closes slowly).
+                        Log.Debug($"focus {Describe(hwnd)} ignored: {SnapDriver.Hex(closing)} is closing");
+                        break;
+                    }
+                    // Only a real click on the window rearranges the 3-window layout. Focus changes
+                    // caused by closing a window (or Alt+Tab) arrive without a click and are ignored.
+                    bool stillForeground = Native.IsWindow(hwnd) && Native.GetForegroundWindow() == hwnd;
+                    uint now = Native.GetTickCount();
+                    bool altTab = _lastSwitchEndTick is uint ended && now - ended <= AltTabWindowMs;
+                    bool taskView = IsSwitcherSurface(previousForeground);
+                    if (FocusGate.SkipReason(IsClickOnWindow(hwnd), altTab || taskView, stillForeground,
+                            removalPending: false, closingOnDesktop: false) is string reason)
+                    {
+                        Log.Debug($"focus {Describe(hwnd)} ignored: {reason} " +
+                                  $"(prev {DescribeOrNone(previousForeground)}, clicked={IsClickOnWindow(hwnd)}, altTab={altTab}, taskView={taskView})");
+                        break;
+                    }
+                    if (_state.OnFocus(hwnd))
                     {
                         Log.Info("window moved between desktops externally; rebuilding");
                         Rebuild();
@@ -495,6 +553,55 @@ internal sealed class Engine : IDisposable
             }
         }
         SyncDesktops();
+    }
+
+    /// <summary>
+    /// The user clicked the window itself: the pointer is inside it and not over a title-bar button.
+    /// Clicking Close on an inactive window activates it first (a FOREGROUND event with the pointer
+    /// inside the window); that must not count as a click and start a focus swap before it closes.
+    /// </summary>
+    private static bool IsClickOnWindow(nint hwnd)
+    {
+        if (!Native.GetCursorPos(out Native.POINT pt) || !Native.GetWindowRect(hwnd, out Native.RECT r))
+            return false;
+        if (pt.X < r.Left || pt.X >= r.Right || pt.Y < r.Top || pt.Y >= r.Bottom)
+            return false;
+        if (IsCaptionButtonCorner(hwnd, pt))
+            return false; // close/minimize/maximize of an app-drawn title bar (e.g. Windows 11 Explorer)
+        nint lParam = (pt.Y << 16) | (pt.X & 0xFFFF);
+        if (Native.SendMessageTimeout(hwnd, Native.WM_NCHITTEST, 0, lParam, Native.SMTO_ABORTIFHUNG, 200, out nint hit) == 0)
+            return false; // no answer: do not rearrange for it
+        return hit is not (Native.HTCLOSE or Native.HTMINBUTTON or Native.HTMAXBUTTON
+            or Native.HTSYSMENU or Native.HTHELP);
+    }
+
+    /// <summary>
+    /// Top-right corner where the minimize / maximize / close buttons sit. Apps that draw their own
+    /// title bar (Windows 11 File Explorer, browsers, WinUI apps) report HTCLIENT for these buttons
+    /// in WM_NCHITTEST, so the hit test alone cannot tell them apart from a click on the content.
+    /// </summary>
+    private static bool IsCaptionButtonCorner(nint hwnd, Native.POINT pt)
+    {
+        Rect frame = SnapDriver.Frame(hwnd);
+        double scale = Math.Max(1.0, Native.GetDpiForWindow(hwnd) / 96.0);
+        int height = (int)(36 * scale); // caption buttons are ~32 DIP high, a little margin
+        int width = (int)(150 * scale); // 3 buttons x ~46 DIP + margin
+        return pt.Y <= frame.Top + height && pt.X >= frame.Right - width;
+    }
+
+    private static bool IsSwitcherSurface(nint hwnd) =>
+        hwnd != 0 && Native.IsWindow(hwnd) && SwitcherClasses.Contains(WindowFilter.ClassName(hwnd));
+
+    /// <summary>A managed window on the same desktop that is already gone, hidden or minimized.</summary>
+    private nint? ClosingOnDesktopOf(nint hwnd)
+    {
+        int d = _state!.DesktopOf(hwnd);
+        if (d < 0)
+            return null;
+        foreach (nint w in _state.Desktops[d].Windows)
+            if (w != hwnd && (!Native.IsWindow(w) || !Native.IsWindowVisible(w) || Native.IsIconic(w)))
+                return w;
+        return null;
     }
 
     private static bool IsGone(uint ev, nint hwnd) => ev switch
@@ -603,6 +710,8 @@ internal sealed class Engine : IDisposable
             }
         }
     }
+
+    private static string DescribeOrNone(nint hwnd) => hwnd == 0 ? "none" : Describe(hwnd);
 
     private static string Describe(nint hwnd)
     {
